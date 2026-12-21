@@ -84,7 +84,12 @@ class Bot:
     def score(self, symbol):
         hist = self.closes[symbol]
         n = len(hist)
-        if n < 3:
+        if n < 3 or hist[-1] <= 0 or hist[0] <= 0:
+            return None
+        # A zero/negative print anywhere in the lookback span would make the
+        # log returns below undefined; skip the symbol for this bar instead
+        # of crashing the whole run on one bad bar.
+        if any(price <= 0 for price in hist[-49:]):
             return None
         rets = [math.log(hist[i] / hist[i - 1]) for i in range(max(1, n - 24), n)]
         if len(rets) >= 3:
@@ -235,13 +240,13 @@ class Bot:
             return []
         orders = self.risk_exits()
         if orders:
-            return orders
+            return orders[:16]  # protocol cap: at most 16 orders per bar
         bar_index = self.seq - self.warmup
         if bar_index == PROBE_BAR:
-            return self.rebalance(weight_scale=0.5)
+            return self.rebalance(weight_scale=0.5)[:16]
         if bar_index > 0 and bar_index % REBALANCE_EVERY == 0:
-            return self.rebalance(weight_scale=1.0)
-        return self.guardrail_filler()
+            return self.rebalance(weight_scale=1.0)[:16]
+        return self.guardrail_filler()[:16]
 
 
 def main():
